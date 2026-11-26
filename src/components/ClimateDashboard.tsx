@@ -9,13 +9,13 @@ import {
   Cloud,
   Calendar,
   MapPin,
-  ArrowUpRight,
-  Waves,
   Compass,
   Umbrella,
   Gauge,
   Sparkles,
+  ChevronRight,
 } from 'lucide-react';
+import TimeSlider from './TimeSlider';
 
 interface CategoryPct {
   label: string;
@@ -116,6 +116,7 @@ interface StationData {
 interface ClimateDashboardProps {
   stationId: string;
   selectedMonth: number;
+  onMonthChange?: (month: number) => void;
   onClose?: () => void;
 }
 
@@ -193,18 +194,25 @@ function fallbackTourismScore(item: MonthData) {
 
 function chartLifecycle(ref: React.RefObject<HTMLDivElement>, option: any) {
   if (!ref.current) return undefined;
-  const chart = echarts.init(ref.current);
+  const el = ref.current;
+  const chart = echarts.init(el);
   chart.setOption(option);
   const handleResize = () => chart.resize();
   window.addEventListener('resize', handleResize);
+  const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+  observer?.observe(el);
   return () => {
     window.removeEventListener('resize', handleResize);
+    observer?.disconnect();
     chart.dispose();
   };
 }
 
-const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selectedMonth, onClose }) => {
+const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selectedMonth, onMonthChange, onClose }) => {
   const [data, setData] = useState<StationData | null>(null);
+  const [compactDailyAxis, setCompactDailyAxis] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
   const summaryChartRef = useRef<HTMLDivElement>(null);
   const tempChartRef = useRef<HTMLDivElement>(null);
   const hourlyChartRef = useRef<HTMLDivElement>(null);
@@ -214,6 +222,12 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
   const windChartRef = useRef<HTMLDivElement>(null);
   const solarChartRef = useRef<HTMLDivElement>(null);
   const tourismChartRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onResize = () => setCompactDailyAxis(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     if (!stationId) return;
@@ -244,7 +258,6 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
     return CLOUD_KEYS.every(key => parsed[key].length === 365 && parsed[key].every(Number.isFinite)) ? parsed : null;
   }, [data]);
   const dailyXAxis = dailyClimate.map(item => item.date);
-  const compactDailyAxis = typeof window !== 'undefined' && window.innerWidth < 640;
   const dailyAxisLabel = (value: string) => {
     if (!value.endsWith('-01')) return '';
     const month = Number(value.slice(0, 2));
@@ -289,9 +302,9 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
     return chartLifecycle(tempChartRef, {
       backgroundColor: 'transparent',
       animationDuration: 420,
-      tooltip: { trigger: 'axis', backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
+      tooltip: { trigger: 'axis', confine: true, backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
       legend: { data: ['平均高温', '平均温度', '平均低温', '体感温度'], textStyle: { color: '#cbd5e1' }, top: 2 },
-      grid: { left: 42, right: 24, top: 48, bottom: 34 },
+      grid: { left: 42, right: 20, top: compactDailyAxis ? 74 : 48, bottom: 34 },
       xAxis: { type: 'category', data: xData, boundaryGap: false, axisLabel: { color: '#94a3b8', interval: 0, formatter: useDaily ? dailyAxisLabel : undefined }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
       yAxis: { type: 'value', name: '°C', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.10)' } } },
       series: [
@@ -301,7 +314,7 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
         { name: '体感温度', type: 'line', showSymbol: false, smooth: true, data: useDaily ? dailyClimate.map(item => item.apparent_temp) : monthlySorted.map(item => item.apparent_temp_avg ?? item.temp_avg), lineStyle: { width: 2, color: '#f472b6', type: 'dashed' }, itemStyle: { color: '#f472b6' }, markArea: useDaily ? { silent: true, itemStyle: { color: 'rgba(34,211,238,.07)' }, data: selectedMonthArea } : undefined },
       ],
     });
-  }, [monthlySorted, dailyClimate, selectedMonth]);
+  }, [monthlySorted, dailyClimate, selectedMonth, compactDailyAxis]);
 
   useEffect(() => {
     if (!hourlyHeatmapData.length) return;
@@ -309,8 +322,8 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
     return chartLifecycle(hourlyChartRef, {
       backgroundColor: 'transparent',
       animationDuration: 420,
-      tooltip: { position: 'top', backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' }, formatter: (p: any) => `${MONTHS[p.data[0]]} ${23 - p.data[1]}时<br/>平均温度 ${p.data[2]}°C<br/><span style="opacity:.72">固定绝对温度色阶</span>` },
-      grid: { left: 46, right: 18, top: 18, bottom: 96 },
+      tooltip: { position: 'top', confine: true, backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' }, formatter: (p: any) => `${MONTHS[p.data[0]]} ${23 - p.data[1]}时<br/>平均温度 ${p.data[2]}°C<br/><span style="opacity:.72">固定绝对温度色阶</span>` },
+      grid: { left: 46, right: 16, top: 18, bottom: 96 },
       xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#94a3b8' }, splitArea: { show: false }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
       yAxis: { type: 'category', data: hourLabels, axisLabel: { color: '#94a3b8', interval: 1 }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
       visualMap: {
@@ -339,6 +352,7 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
         backgroundColor: 'transparent',
         tooltip: {
           trigger: 'axis',
+          confine: true,
           backgroundColor: 'rgba(2,6,23,.94)',
           borderColor: 'rgba(148,163,184,.18)',
           textStyle: { color: '#fff' },
@@ -349,7 +363,7 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
           },
         },
         legend: { data: [...CLOUD_KEYS.map(k => CLOUD_LABELS[k]), '较晴朗'], textStyle: { color: '#cbd5e1' }, top: 2, itemWidth: 18, itemHeight: 10 },
-        grid: { left: 44, right: 22, top: 62, bottom: 34 },
+        grid: { left: 44, right: 20, top: compactDailyAxis ? 86 : 62, bottom: 34 },
         xAxis: { type: 'category', data: dailyXAxis, boundaryGap: false, axisLabel: { color: '#94a3b8', interval: 0, formatter: dailyAxisLabel }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
         yAxis: { type: 'value', min: 0, max: 100, name: '%', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.10)' } } },
         series: [
@@ -371,9 +385,9 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
     }
     return chartLifecycle(cloudChartRef, {
       backgroundColor: 'transparent',
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
+      tooltip: { trigger: 'axis', confine: true, axisPointer: { type: 'shadow' }, backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
       legend: { data: CLOUD_KEYS.map(k => CLOUD_LABELS[k]), textStyle: { color: '#cbd5e1' }, top: 2 },
-      grid: { left: 44, right: 22, top: 58, bottom: 34 },
+      grid: { left: 44, right: 20, top: compactDailyAxis ? 82 : 58, bottom: 34 },
       xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#94a3b8' }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
       yAxis: { type: 'value', min: 0, max: 100, name: '%', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.10)' } } },
       series: CLOUD_KEYS.map(key => ({
@@ -382,16 +396,16 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
         itemStyle: { color: CLOUD_COLORS[key] },
       })),
     });
-  }, [monthlySorted, dailyClimate, dailyCloudCategories, selectedMonth]);
+  }, [monthlySorted, dailyClimate, dailyCloudCategories, selectedMonth, compactDailyAxis]);
 
   useEffect(() => {
     if (!monthlySorted.length) return;
     if (dailyClimate.length === 365) {
       return chartLifecycle(precipChartRef, {
         backgroundColor: 'transparent',
-        tooltip: { trigger: 'axis', backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
+        tooltip: { trigger: 'axis', confine: true, backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
         legend: { data: ['31日滑动降水量', '湿润日概率'], textStyle: { color: '#cbd5e1' }, top: 2 },
-        grid: { left: 46, right: 46, top: 50, bottom: 34 },
+        grid: { left: 46, right: 44, top: compactDailyAxis ? 60 : 50, bottom: 34 },
         xAxis: { type: 'category', data: dailyXAxis, boundaryGap: false, axisLabel: { color: '#94a3b8', interval: 0, formatter: dailyAxisLabel }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
         yAxis: [
           { type: 'value', name: 'mm / 31日', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.10)' } } },
@@ -405,9 +419,9 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
     }
     return chartLifecycle(precipChartRef, {
       backgroundColor: 'transparent',
-      tooltip: { trigger: 'axis', backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
+      tooltip: { trigger: 'axis', confine: true, backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
       legend: { data: ['月降水量', '降水概率', '降水得分'], textStyle: { color: '#cbd5e1' }, top: 2 },
-      grid: { left: 46, right: 46, top: 50, bottom: 34 },
+      grid: { left: 46, right: 44, top: compactDailyAxis ? 62 : 50, bottom: 34 },
       xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#94a3b8' }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
       yAxis: [
         { type: 'value', name: 'mm', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.10)' } } },
@@ -419,7 +433,7 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
         { name: '降水得分', type: 'line', yAxisIndex: 1, smooth: true, data: monthlySorted.map(item => (item.precip_score ?? 0) * 10), lineStyle: { width: 2, color: '#a78bfa', type: 'dashed' }, itemStyle: { color: '#a78bfa' } },
       ],
     });
-  }, [monthlySorted, dailyClimate, selectedMonth]);
+  }, [monthlySorted, dailyClimate, selectedMonth, compactDailyAxis]);
 
   useEffect(() => {
     if (!monthlySorted.length) return;
@@ -435,6 +449,7 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
+        confine: true,
         backgroundColor: 'rgba(2,6,23,.94)',
         borderColor: 'rgba(148,163,184,.18)',
         textStyle: { color: '#fff' },
@@ -448,7 +463,7 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
         },
       },
       legend: { data: [...HUMIDITY_KEYS.map(k => HUMIDITY_LABELS[k]), '闷热及以上'], textStyle: { color: '#cbd5e1' }, top: 2, itemWidth: 18, itemHeight: 10 },
-      grid: { left: 42, right: 24, top: 66, bottom: 34 },
+      grid: { left: 42, right: 20, top: compactDailyAxis ? 90 : 66, bottom: 34 },
       xAxis: { type: 'category', data: MONTHS, boundaryGap: false, axisLabel: { color: '#94a3b8' }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
       yAxis: { type: 'value', min: 0, max: 100, name: '%', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8', formatter: '{value}%' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.10)' } } },
       series: [
@@ -462,15 +477,15 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
         { name: '闷热及以上', type: 'line', smooth: 0.38, showSymbol: false, data: muggyOrWorse.map(value => Number(value.toFixed(1))), lineStyle: { width: 2, color: '#0f172a' }, itemStyle: { color: '#0f172a' }, z: 10 },
       ],
     });
-  }, [monthlySorted]);
+  }, [monthlySorted, compactDailyAxis]);
 
   useEffect(() => {
     if (!monthlySorted.length) return;
     if (dailyClimate.length === 365) {
       return chartLifecycle(windChartRef, {
         backgroundColor: 'transparent',
-        tooltip: { trigger: 'axis', backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' }, formatter: (params: any) => `${params[0].name}<br/>平均风速 ${params[0].value} m/s` },
-        grid: { left: 42, right: 24, top: 22, bottom: 46 },
+        tooltip: { trigger: 'axis', confine: true, backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' }, formatter: (params: any) => `${params[0].name}<br/>平均风速 ${params[0].value} m/s` },
+        grid: { left: 42, right: 20, top: 34, bottom: 38 },
         xAxis: { type: 'category', data: dailyXAxis, boundaryGap: false, axisLabel: { color: '#94a3b8', interval: 0, formatter: dailyAxisLabel }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
         yAxis: { type: 'value', name: 'm/s', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.10)' } } },
         series: [{ name: '风速', type: 'line', showSymbol: false, smooth: true, data: dailyClimate.map(item => item.wind), lineStyle: { width: 3, color: '#2dd4bf' }, areaStyle: { opacity: 0.14, color: '#2dd4bf' }, markArea: { silent: true, itemStyle: { color: 'rgba(34,211,238,.07)' }, data: selectedMonthArea } }],
@@ -479,36 +494,36 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
     const directions = monthlySorted.map(item => item.wind_dir_text || '—');
     return chartLifecycle(windChartRef, {
       backgroundColor: 'transparent',
-      tooltip: { trigger: 'axis', backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' }, formatter: (params: any) => {
+      tooltip: { trigger: 'axis', confine: true, backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' }, formatter: (params: any) => {
         const p = Array.isArray(params) ? params[0] : params;
         return `${p.name}<br/>平均风速 ${p.value} m/s<br/>主导风向 ${directions[p.dataIndex]}`;
       } },
-      grid: { left: 42, right: 24, top: 22, bottom: 46 },
+      grid: { left: 42, right: 20, top: 34, bottom: 38 },
       xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#94a3b8' }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
       yAxis: { type: 'value', name: 'm/s', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.10)' } } },
       series: [{ name: '风速', type: 'bar', data: monthlySorted.map(item => item.wind), barMaxWidth: 24, itemStyle: { color: 'rgba(45,212,191,.65)', borderRadius: [8, 8, 0, 0] }, label: { show: true, position: 'top', color: '#cbd5e1', fontSize: 10, formatter: (p: any) => directions[p.dataIndex] } }],
     });
-  }, [monthlySorted, dailyClimate, selectedMonth]);
+  }, [monthlySorted, dailyClimate, selectedMonth, compactDailyAxis]);
 
   useEffect(() => {
     if (dailyClimate.length !== 365) return;
     return chartLifecycle(solarChartRef, {
       backgroundColor: 'transparent',
-      tooltip: { trigger: 'axis', backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' }, formatter: (params: any) => `${params[0].name}<br/>短波太阳能 ${params[0].value} kWh/m²/日` },
-      grid: { left: 48, right: 24, top: 22, bottom: 42 },
+      tooltip: { trigger: 'axis', confine: true, backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' }, formatter: (params: any) => `${params[0].name}<br/>短波太阳能 ${params[0].value} kWh/m²/日` },
+      grid: { left: 48, right: 20, top: 34, bottom: 38 },
       xAxis: { type: 'category', data: dailyXAxis, boundaryGap: false, axisLabel: { color: '#94a3b8', interval: 0, formatter: dailyAxisLabel }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
       yAxis: { type: 'value', name: 'kWh/m²/日', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.10)' } } },
       series: [{ name: '短波太阳能', type: 'line', showSymbol: false, smooth: true, data: dailyClimate.map(item => item.solar_kwh), lineStyle: { width: 3, color: '#f59e0b' }, areaStyle: { opacity: 0.22, color: '#f59e0b' }, markArea: { silent: true, itemStyle: { color: 'rgba(34,211,238,.07)' }, data: selectedMonthArea } }],
     });
-  }, [dailyClimate, selectedMonth]);
+  }, [dailyClimate, selectedMonth, compactDailyAxis]);
 
   useEffect(() => {
     if (!monthlySorted.length) return;
     return chartLifecycle(tourismChartRef, {
       backgroundColor: 'transparent',
-      tooltip: { trigger: 'axis', backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
+      tooltip: { trigger: 'axis', confine: true, backgroundColor: 'rgba(2,6,23,.94)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
       legend: { data: ['旅游指数', '温度得分', '云量得分', '降水得分', '沙滩/泳池'], textStyle: { color: '#cbd5e1' }, top: 2 },
-      grid: { left: 42, right: 24, top: 58, bottom: 34 },
+      grid: { left: 42, right: 20, top: compactDailyAxis ? 84 : 58, bottom: 34 },
       xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#94a3b8' }, axisLine: { lineStyle: { color: 'rgba(148,163,184,.25)' } } },
       yAxis: { type: 'value', min: 0, max: 10, name: '0-10', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.10)' } } },
       series: [
@@ -519,7 +534,7 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
         { name: '沙滩/泳池', type: 'line', smooth: true, data: monthlySorted.map(item => item.beach_score ?? 0), lineStyle: { width: 2, color: '#f472b6', type: 'dashed' }, itemStyle: { color: '#f472b6' } },
       ],
     });
-  }, [monthlySorted, bestTourismMonth]);
+  }, [monthlySorted, bestTourismMonth, compactDailyAxis]);
 
   useEffect(() => {
     if (!monthlySorted.length) return;
@@ -546,14 +561,14 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
     return chartLifecycle(summaryChartRef, {
       backgroundColor: 'transparent',
       animationDuration: 480,
-      tooltip: { trigger: 'axis', axisPointer: { type: 'line' }, backgroundColor: 'rgba(2,6,23,.96)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
+      tooltip: { trigger: 'axis', confine: true, axisPointer: { type: 'line' }, backgroundColor: 'rgba(2,6,23,.96)', borderColor: 'rgba(148,163,184,.18)', textStyle: { color: '#fff' } },
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
       grid: [
-        { left: 62, right: 24, top: '3%', height: '19%' },
-        { left: 62, right: 24, top: '25%', height: '13%' },
-        { left: 62, right: 24, top: '41%', height: '20%' },
-        { left: 62, right: 24, top: '64%', height: '13%' },
-        { left: 62, right: 24, top: '80%', height: '14%' },
+        { left: 62, right: 20, top: '3%', height: '19%' },
+        { left: 62, right: 20, top: '25%', height: '13%' },
+        { left: 62, right: 20, top: '41%', height: '20%' },
+        { left: 62, right: 20, top: '64%', height: '13%' },
+        { left: 62, right: 20, top: '80%', height: '14%' },
       ],
       xAxis: sharedXAxis,
       yAxis: [
@@ -581,8 +596,11 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
 
   if (!data || !monthlySorted.length) {
     return (
-      <section className="rounded-[28px] border border-white/10 bg-white/6 backdrop-blur-2xl p-6 shadow-[0_24px_80px_rgba(0,0,0,.30)]">
-        <div className="text-slate-300">正在加载气候数据…</div>
+      <section className="rounded-[22px] border border-white/10 bg-white/[0.04] p-6 backdrop-blur-2xl sm:rounded-[28px]">
+        <div className="flex items-center gap-3 text-sm text-slate-300">
+          <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
+          <span>正在加载气候数据…</span>
+        </div>
       </section>
     );
   }
@@ -600,7 +618,7 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
     { icon: Cloud, label: '平均云量', value: oneDecimal(data.yearly.avg_cloud, '%'), color: 'text-slate-200' },
     { icon: Sun, label: '平均晴朗率', value: oneDecimal(monthlySorted.reduce((s, m) => s + m.sunny_rate, 0) / monthlySorted.length, '%'), color: 'text-amber-300' },
     { icon: Droplets, label: '露点均值', value: oneDecimal(data.yearly.avg_dew_point, '°C'), color: 'text-emerald-300' },
-    { icon: Wind, label: '平均风速', value: twoDecimal(data.yearly.avg_wind, ' m/s'), color: 'text-violet-300' },
+    { icon: Wind, label: '平均风速', value: twoDecimal(data.yearly.avg_wind, ' m/s'), color: 'text-teal-300' },
     { icon: Sparkles, label: '旅游平均分', value: oneDecimal(tourismAvg, ' / 10'), color: 'text-teal-300' },
     { icon: Calendar, label: '最佳访问', value: data.yearly.best_time, color: 'text-emerald-200' },
   ];
@@ -620,208 +638,331 @@ const ClimateDashboard: React.FC<ClimateDashboardProps> = ({ stationId, selected
     ['旅游指数', oneDecimal(selected.tourism_score, ' / 10')],
   ] : [];
 
+  const seasonalExtremes = [
+    ['最热月份', MONTHS[hottest]],
+    ['最冷月份', MONTHS[coldest]],
+    ['降水最多', MONTHS[wettest]],
+    ['降水最少', MONTHS[driest]],
+    ['最晴朗月', MONTHS[clearest]],
+    ['最佳旅游月', MONTHS[bestTourismMonth]],
+  ];
+
   return (
-    <section className="min-w-0 overflow-hidden rounded-[24px] border border-white/10 bg-white/6 p-4 shadow-[0_24px_80px_rgba(0,0,0,.30)] backdrop-blur-2xl sm:p-5 md:p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <div className="min-w-0">
-          <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">climate-comfort annual climate page</div>
-          <h2 className="mt-1 break-words text-2xl font-black text-white sm:text-3xl">{data.metadata.city}</h2>
-          <p className="mt-2 break-words text-sm text-slate-300/90">
-            {data.metadata.state} · WMO {data.metadata.wmo}
-            {data.metadata.lat != null && data.metadata.lon != null ? ` · ${data.metadata.lat.toFixed(2)}°, ${data.metadata.lon.toFixed(2)}°` : ''}
-            {data.metadata.elev != null ? ` · 海拔 ${data.metadata.elev.toFixed(0)} m` : ''}
-          </p>
-        </div>
-        {onClose ? (
-          <button onClick={onClose} className="rounded-full border border-white/10 bg-white/6 p-2 text-slate-300 transition hover:bg-white/10 hover:text-white">
-            <X size={18} />
-          </button>
-        ) : null}
-      </div>
-
-      <div className="mt-5 rounded-[24px] border border-white/10 bg-black/20 p-4 text-sm leading-7 text-slate-300/90 sm:p-5">
-        <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">年度文字摘要</div>
-        <p className="mt-2">{climateSummary}</p>
-        <p className="mt-2">{precipSummary}</p>
-        <p className="mt-2">{cloudSummary}</p>
-        <p className="mt-2">{visitSummary}</p>
-      </div>
-
-      <div className="mt-5 grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {metrics.map(metric => (
-          <div key={metric.label} className="min-w-0 rounded-2xl border border-white/10 bg-black/20 p-3 shadow-inner shadow-black/10 sm:p-4">
-            <div className="flex items-center gap-3 text-slate-300/80">
-              <metric.icon size={16} className={metric.color} />
-              <span className="text-[10px] uppercase tracking-[0.18em] sm:text-[11px] sm:tracking-[0.22em]">{metric.label}</span>
-            </div>
-            <div className="mt-3 break-words text-base font-bold text-white sm:text-lg">{metric.value}</div>
+    <div className="min-w-0 space-y-4 sm:space-y-5">
+      <section className="min-w-0 overflow-hidden rounded-[20px] border border-white/10 bg-white/[0.045] p-3.5 shadow-[0_18px_50px_rgba(0,0,0,.28)] backdrop-blur-2xl sm:rounded-[24px] sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-300/90 tabular-nums">
+            <span className="font-semibold text-white">{data.metadata.city}</span>
+            <span className="text-slate-500">·</span>
+            <span>WMO {data.metadata.wmo}</span>
+            {data.metadata.lat != null && data.metadata.lon != null ? (
+              <>
+                <span className="text-slate-500">·</span>
+                <span>{data.metadata.lat.toFixed(2)}°N, {data.metadata.lon.toFixed(2)}°E</span>
+              </>
+            ) : null}
+            {data.metadata.elev != null ? (
+              <>
+                <span className="text-slate-500">·</span>
+                <span>海拔 {data.metadata.elev.toFixed(0)} m</span>
+              </>
+            ) : null}
           </div>
-        ))}
-      </div>
+          <div className="flex items-center gap-2">
+            {data.yearly.climate_normal_period ? (
+              <span className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-2.5 py-0.5 text-[11px] font-medium text-cyan-200 tabular-nums">
+                {data.yearly.climate_normal_period} 常年值
+              </span>
+            ) : null}
+            {onClose ? (
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-full border border-white/10 bg-white/[0.06] p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                <X size={16} />
+              </button>
+            ) : null}
+          </div>
+        </div>
 
-      <div className="mt-5">
-        <ChartCard eyebrow="0 · Annual overview" title="全年气候与旅游总览" note="从上到下依次汇总云量类别、月降水量、湿度舒适度、平均体感温度和旅游指数，使用同一月份轴快速查看全年季节变化。">
-          <div ref={summaryChartRef} className="h-[680px] w-full sm:h-[760px]" />
+        <div className="mt-3.5">
+          <div className="text-[11px] uppercase tracking-[0.2em] text-slate-400">年度文字摘要</div>
+          <div className="mt-2 grid gap-2 text-[13px] leading-6 text-slate-300/95 sm:text-sm sm:leading-7 md:grid-cols-2 md:gap-x-6">
+            <p>{climateSummary}</p>
+            <p>{precipSummary}</p>
+            <p>{cloudSummary}</p>
+            <p>{visitSummary}</p>
+          </div>
+        </div>
+
+        <div className="mt-4 grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5 lg:grid-cols-5">
+          {metrics.map(metric => (
+            <div
+              key={metric.label}
+              className="min-w-0 rounded-2xl border border-white/[0.08] bg-slate-950/55 px-3 py-2.5 sm:px-3.5 sm:py-3"
+            >
+              <div className="flex items-center gap-1.5 text-slate-400">
+                <metric.icon size={14} className={`shrink-0 ${metric.color}`} />
+                <span className="truncate text-[11px] font-medium">{metric.label}</span>
+              </div>
+              <div className="mt-1.5 break-words text-[15px] font-bold leading-snug text-white tabular-nums sm:text-base">
+                {metric.value}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div id="sec-overview" className="section-anchor">
+        <ChartCard
+          eyebrow="0 · Annual overview"
+          title="全年气候与旅游总览"
+          note="从上到下依次汇总云量类别、月降水量、湿度舒适度、平均体感温度和旅游指数，使用同一月份轴快速查看全年季节变化。"
+        >
+          <div ref={summaryChartRef} className="h-[640px] w-full sm:h-[760px]" />
         </ChartCard>
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-[1.2fr_.8fr]">
-        <ChartCard eyebrow="0b · Tourism score" title="旅游指数及组成" note="旅游指数按月汇总，填充区域为综合分；同时展示温度、云量、降水与沙滩/泳池分项。">
-          <div ref={tourismChartRef} className="h-[300px] w-full sm:h-[350px]" />
+      <div id="sec-tourism" className="section-anchor grid gap-4 sm:gap-5 xl:grid-cols-[1.25fr_.75fr]">
+        <ChartCard
+          eyebrow="0b · Tourism score"
+          title="旅游指数及组成"
+          note="旅游指数按月汇总，填充区域为综合分；同时展示温度、云量、降水与沙滩/泳池分项。"
+        >
+          <div ref={tourismChartRef} className="h-[310px] w-full sm:h-[350px]" />
         </ChartCard>
-        <section className="min-w-0 overflow-hidden rounded-[24px] border border-white/10 bg-black/20 p-4">
+        <section className="min-w-0 overflow-hidden rounded-[20px] border border-white/10 bg-white/[0.045] p-3.5 shadow-[0_18px_50px_rgba(0,0,0,.24)] backdrop-blur-2xl sm:rounded-[24px] sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">Methodology</div>
-              <h3 className="mt-1 text-lg font-bold text-white">旅游指数计算方法</h3>
+              <div className="text-[11px] uppercase tracking-[0.2em] text-slate-400">Methodology</div>
+              <h3 className="mt-0.5 text-base font-bold text-white sm:text-lg">旅游指数计算方法</h3>
             </div>
-            <Compass size={18} className="text-teal-300" />
+            <Compass size={18} className="shrink-0 text-teal-300" />
           </div>
-          <div className="space-y-3 text-sm leading-7 text-slate-300/90">
+          <div className="space-y-2.5 text-[13px] leading-6 text-slate-300/90 sm:text-sm sm:leading-7">
+            <div className="rounded-xl border border-teal-400/20 bg-teal-400/[0.06] px-3 py-2 text-xs leading-6 text-slate-200 sm:text-[13px]">
+              <span className="font-semibold text-teal-200">综合公式：</span>
+              0.50 × 体感温度得分 + 0.25 × 云量得分 + 0.25 × 降水得分
+            </div>
             <p>分析时段：每天 <span className="font-semibold text-white">08:00–21:00</span> 的小时数据，先算小时得分，再按月平均。</p>
-            <p>综合公式：<span className="font-semibold text-white">0.50 × 体感温度得分 + 0.25 × 云量得分 + 0.25 × 降水得分</span>。</p>
-            <p>温度得分按图示阈值线性插值：低于 10°C 为 0；18°C 为 9；24°C 为 10；27°C 为 9；32°C 及以上为 1。</p>
+            <p>温度得分按阈值线性插值：低于 10°C 为 0；18°C 为 9；24°C 为 10；27°C 为 9；32°C 及以上为 1。</p>
             <p>云量得分：完全晴朗 10，大部分晴朗约 9，阴天 1，中间线性下降。降水得分：无降水 10，微量降水约 9，≥1mm/h 为 0。</p>
-            <p className="text-xs text-slate-400">数据源：{data.yearly.data_source || 'OneBuilding EPW/TMYx-CSWD 本地处理'}。</p>
-            {data.yearly.climate_normal_period ? <p className="text-xs text-slate-400">标准期：{data.yearly.climate_normal_period}。温度源：{data.yearly.temperature_source}。网格变量：{data.yearly.gridded_source}。</p> : null}
+            <div className="space-y-1 border-t border-white/10 pt-2.5 text-[11px] leading-5 text-slate-400 sm:text-xs">
+              <p>数据源：{data.yearly.data_source || 'OneBuilding EPW/TMYx-CSWD 本地处理'}。</p>
+              {data.yearly.climate_normal_period ? (
+                <p>标准期：{data.yearly.climate_normal_period} · 温度源：{data.yearly.temperature_source} · 网格变量：{data.yearly.gridded_source}。</p>
+              ) : null}
+            </div>
           </div>
         </section>
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <ChartCard eyebrow="1 · Temperature" title="逐日平均高温 / 低温 / 体感" note="主曲线是1991–2020逐日气候常年值，经15日环形移动平均平滑；月份内部不再只有一个离散点。浅色区为当前选择月份。">
-          <div ref={tempChartRef} className="h-[260px] w-full sm:h-[320px]" />
+      <div id="sec-temp" className="section-anchor grid gap-4 sm:gap-5 xl:grid-cols-2">
+        <ChartCard
+          eyebrow="1 · Temperature"
+          title="逐日平均高温 / 低温 / 体感"
+          note="主曲线是1991–2020逐日气候常年值，经15日环形移动平均平滑；月份内部不再只有一个离散点。浅色区为当前选择月份。"
+        >
+          <div ref={tempChartRef} className="h-[280px] w-full sm:h-[320px]" />
         </ChartCard>
-        <ChartCard eyebrow="1b · Typical-year hourly pattern" title="典型年一日内不同时段温度" note="这一张仍来自OneBuilding TMY的小时结构，仅用于观察日变化；它不是1991–2020多年平均，已与主气候常年曲线分开标注。">
+        <ChartCard
+          eyebrow="1b · Typical-year hourly pattern"
+          title="典型年一日内不同时段温度"
+          note="这一张仍来自OneBuilding TMY的小时结构，仅用于观察日变化；它不是1991–2020多年平均，已与主气候常年曲线分开标注。"
+        >
           <div ref={hourlyChartRef} className="h-[360px] w-full sm:h-[420px]" />
         </ChartCard>
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <ChartCard eyebrow="2 · Cloudiness" title="晴天至阴天的全年分布" note="云量按晴天0–20%、大部分晴天20–40%、部分多云40–60%、大部分多云60–80%、阴天80–100%五档展示。本站基于NASA POWER/MERRA-2 1991–2020逐日平均天空覆盖率分类，再按年内日期统计并作15日平滑；黑线为晴天至部分多云合计（云量<60%）。">
-          <div ref={cloudChartRef} className="h-[280px] w-full sm:h-[330px]" />
+      <div id="sec-cloud-precip" className="section-anchor grid gap-4 sm:gap-5 xl:grid-cols-2">
+        <ChartCard
+          eyebrow="2 · Cloudiness"
+          title="晴天至阴天的全年分布"
+          note="云量按晴天0–20%、大部分晴天20–40%、部分多云40–60%、大部分多云60–80%、阴天80–100%五档展示。本站基于NASA POWER/MERRA-2 1991–2020逐日平均天空覆盖率分类，再按年内日期统计并作15日平滑；黑线为晴天至部分多云合计（云量<60%）。"
+        >
+          <div ref={cloudChartRef} className="h-[300px] w-full sm:h-[330px]" />
         </ChartCard>
-        <ChartCard eyebrow="3 · Precipitation" title="31日滑动降水量与湿润日概率" note="蓝线为以年内每一天为中心的31日平均累计降水，绿线为日降水≥1 mm的多年概率，因此能显示月份内部的雨季转折。">
-          <div ref={precipChartRef} className="h-[280px] w-full sm:h-[330px]" />
+        <ChartCard
+          eyebrow="3 · Precipitation"
+          title="31日滑动降水量与湿润日概率"
+          note="蓝线为以年内每一天为中心的31日平均累计降水，绿线为日降水≥1 mm的多年概率，因此能显示月份内部的雨季转折。"
+        >
+          <div ref={precipChartRef} className="h-[285px] w-full sm:h-[330px]" />
         </ChartCard>
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <ChartCard eyebrow="4 · Humidity comfort" title="全年湿度舒适度分布" note="保持原有湿度图风格：依据典型年小时露点分成干燥、舒适、潮湿、闷热、闷热难受与极为难受六档，按月汇总后以平滑堆叠区域连接；黑线表示闷热及以上时段占比。">
-          <div ref={humidityChartRef} className="h-[300px] w-full sm:h-[350px]" />
+      <div id="sec-humidity-wind" className="section-anchor grid gap-4 sm:gap-5 xl:grid-cols-2">
+        <ChartCard
+          eyebrow="4 · Humidity comfort"
+          title="全年湿度舒适度分布"
+          note="保持原有湿度图风格：依据典型年小时露点分成干燥、舒适、潮湿、闷热、闷热难受与极为难受六档，按月汇总后以平滑堆叠区域连接；黑线表示闷热及以上时段占比。"
+        >
+          <div ref={humidityChartRef} className="h-[310px] w-full sm:h-[350px]" />
         </ChartCard>
-        <ChartCard eyebrow="5 · Wind" title="逐日平均风速" note="NASA POWER/MERRA-2 1991–2020年内逐日平均风速，经15日平滑；月度表仍给出典型年主导风向。">
-          <div ref={windChartRef} className="h-[300px] w-full sm:h-[350px]" />
+        <ChartCard
+          eyebrow="5 · Wind"
+          title="逐日平均风速"
+          note="NASA POWER/MERRA-2 1991–2020年内逐日平均风速，经15日平滑；月度表仍给出典型年主导风向。"
+        >
+          <div ref={windChartRef} className="h-[280px] w-full sm:h-[350px]" />
         </ChartCard>
       </div>
 
       {dailyClimate.length === 365 ? (
-        <div className="mt-5">
-          <ChartCard eyebrow="6 · Solar energy" title="逐日地表短波太阳能" note="NASA POWER 1991–2020日均地表短波辐射，单位为kWh/m²/日；与日照时数不同，但可更直接反映到达地面的太阳能季节变化。">
-            <div ref={solarChartRef} className="h-[280px] w-full sm:h-[330px]" />
+        <div id="sec-solar" className="section-anchor">
+          <ChartCard
+            eyebrow="6 · Solar energy"
+            title="逐日地表短波太阳能"
+            note="NASA POWER 1991–2020日均地表短波辐射，单位为kWh/m²/日；与日照时数不同，但可更直接反映到达地面的太阳能季节变化。"
+          >
+            <div ref={solarChartRef} className="h-[270px] w-full sm:h-[330px]" />
           </ChartCard>
         </div>
       ) : null}
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-[1.05fr_.95fr]">
-        <section className="min-w-0 overflow-hidden rounded-[24px] border border-white/10 bg-black/20 p-4">
+      <div id="sec-monthly" className="section-anchor grid gap-4 sm:gap-5 xl:grid-cols-[1.2fr_.8fr]">
+        <section className="min-w-0 overflow-hidden rounded-[20px] border border-white/10 bg-white/[0.045] p-3.5 shadow-[0_18px_50px_rgba(0,0,0,.24)] backdrop-blur-2xl sm:rounded-[24px] sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">Monthly spotlight</div>
-              <h3 className="mt-1 text-lg font-bold text-white">{MONTHS[selectedIndex]} 细节</h3>
+              <div className="text-[11px] uppercase tracking-[0.2em] text-slate-400">Monthly spotlight</div>
+              <h3 className="mt-0.5 text-base font-bold text-white sm:text-lg">{MONTHS[selectedIndex]} 气候细节</h3>
             </div>
-            <div className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-xs text-cyan-200">当前月份</div>
+            <div className="rounded-full border border-cyan-400/30 bg-cyan-400/15 px-2.5 py-0.5 text-xs font-medium text-cyan-200 tabular-nums">
+              已高亮 {MONTHS[selectedIndex]}
+            </div>
           </div>
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+
+          {onMonthChange ? (
+            <div className="mb-4 rounded-2xl border border-white/[0.08] bg-slate-950/50 p-2.5 sm:p-3.5">
+              <TimeSlider currentMonth={selectedMonth} onChange={onMonthChange} />
+            </div>
+          ) : null}
+
+          <div className="grid min-w-0 grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-2.5">
             {selectedFacts.map(([k, v]) => (
-              <div key={k} className="min-w-0 rounded-2xl border border-white/10 bg-white/5 p-3 sm:p-4">
-                <div className="text-[11px] uppercase tracking-[0.22em] text-slate-400">{k}</div>
-                <div className="mt-2 break-words text-lg font-bold text-white sm:text-xl">{v}</div>
+              <div key={k} className="min-w-0 rounded-xl border border-white/[0.08] bg-slate-950/55 px-2.5 py-2 sm:rounded-2xl sm:px-3.5 sm:py-3">
+                <div className="truncate text-[11px] text-slate-400">{k}</div>
+                <div className="mt-1 truncate text-sm font-bold text-white tabular-nums sm:text-base">{v}</div>
               </div>
             ))}
           </div>
         </section>
 
-        <section className="min-w-0 overflow-hidden rounded-[24px] border border-white/10 bg-black/20 p-4">
+        <section className="min-w-0 overflow-hidden rounded-[20px] border border-white/10 bg-white/[0.045] p-3.5 shadow-[0_18px_50px_rgba(0,0,0,.24)] backdrop-blur-2xl sm:rounded-[24px] sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">Location & visit window</div>
-              <h3 className="mt-1 text-lg font-bold text-white">位置与访问建议</h3>
+              <div className="text-[11px] uppercase tracking-[0.2em] text-slate-400">Season extremes & visit window</div>
+              <h3 className="mt-0.5 text-base font-bold text-white sm:text-lg">季节极值与访问建议</h3>
             </div>
-            <MapPin size={18} className="text-cyan-300" />
+            <MapPin size={18} className="shrink-0 text-cyan-300" />
           </div>
-          <div className="space-y-3 break-words text-sm leading-7 text-slate-300/90">
-            <div>· 最热月份：<span className="font-semibold text-white">{MONTHS[hottest]}</span></div>
-            <div>· 最冷月份：<span className="font-semibold text-white">{MONTHS[coldest]}</span></div>
-            <div>· 降水最多：<span className="font-semibold text-white">{MONTHS[wettest]}</span></div>
-            <div>· 降水最少：<span className="font-semibold text-white">{MONTHS[driest]}</span></div>
-            <div>· 最晴朗月份：<span className="font-semibold text-white">{MONTHS[clearest]}</span></div>
-            <div>· 最佳旅游月：<span className="font-semibold text-white">{MONTHS[bestTourismMonth]}</span></div>
-            <div>· 经验结论：<span className="font-semibold text-white">{data.yearly.best_time}</span></div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2">
+            {seasonalExtremes.map(([label, val]) => (
+              <div key={label} className="rounded-xl border border-white/[0.08] bg-slate-950/55 px-3 py-2">
+                <div className="text-[11px] text-slate-400">{label}</div>
+                <div className="mt-0.5 text-sm font-semibold text-white">{val}</div>
+              </div>
+            ))}
           </div>
-          <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4 text-sm leading-7 text-slate-300/90">
+
+          <div className="mt-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/[0.07] px-3.5 py-3">
+            <div className="text-[11px] font-medium text-emerald-200">推荐访问窗口</div>
+            <div className="mt-0.5 text-sm font-bold text-white sm:text-base">{data.yearly.best_time}</div>
+          </div>
+
+          <div className="mt-3 rounded-2xl border border-white/[0.08] bg-slate-950/55 px-3.5 py-3 text-[13px] leading-6 text-slate-300/95 sm:text-sm">
             {data.yearly.overview}
-            <div className="mt-2 flex items-center gap-2 text-xs text-slate-400">
-              <ArrowUpRight size={14} />
-              <span>当前页面是静态气候摘要，适合做城市气候介绍、旅行窗口判断和月度对比。</span>
-            </div>
           </div>
         </section>
       </div>
 
-      <div className="mt-5 min-w-0 overflow-hidden rounded-[24px] border border-white/10 bg-black/20">
-        <div className="border-b border-white/10 px-4 py-3">
-          <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">Monthly table</div>
-          <div className="mt-1 text-lg font-bold text-white">全年月度概览</div>
+      <section
+        id="sec-table"
+        className="section-anchor min-w-0 overflow-hidden rounded-[20px] border border-white/10 bg-white/[0.045] shadow-[0_18px_50px_rgba(0,0,0,.24)] backdrop-blur-2xl sm:rounded-[24px]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3.5 py-3 sm:px-5 sm:py-4">
+          <div>
+            <div className="text-[11px] uppercase tracking-[0.2em] text-slate-400">Monthly table</div>
+            <h3 className="mt-0.5 text-base font-bold text-white sm:text-lg">全年月度数据表</h3>
+          </div>
+          <div className="inline-flex items-center gap-1 text-[11px] text-slate-400 sm:text-xs">
+            <span>点击行切换高亮月</span>
+            <span className="sm:hidden">· 左右滑动</span>
+            <ChevronRight size={13} className="sm:hidden" />
+          </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1180px] border-collapse text-left text-sm">
-            <thead className="bg-white/5 text-slate-300">
+          <table className="w-full min-w-[940px] border-collapse text-left text-xs sm:text-sm">
+            <thead className="bg-[#060d1c] text-slate-300">
               <tr>
-                {['月份', '均温', '高温', '低温', '体感', '降水概率', '降水量', '湿度', '露点', '云量', '晴朗率', '风速', '风向', '旅游指数', '沙滩/泳池'].map(head => (
-                  <th key={head} className="px-4 py-3 font-medium">{head}</th>
+                {['月份', '均温', '高温', '低温', '体感', '降水概率', '降水量', '湿度', '露点', '云量', '晴朗率', '风速', '风向', '旅游指数', '沙滩/泳池'].map((head, index) => (
+                  <th
+                    key={head}
+                    className={`whitespace-nowrap px-3 py-2.5 font-medium sm:px-3.5 sm:py-3 ${
+                      index === 0 ? 'sticky left-0 z-10 border-r border-white/10 bg-[#060d1c] shadow-[4px_0_12px_rgba(0,0,0,.45)]' : ''
+                    }`}
+                  >
+                    {head}
+                  </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {monthlySorted.map((item, idx) => (
-                <tr key={item.month} className={idx === selectedIndex ? 'bg-cyan-400/10' : 'border-t border-white/5'}>
-                  <td className="px-4 py-3 text-white">{MONTHS[idx]}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.temp_avg, '°C')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.temp_max, '°C')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.temp_min, '°C')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.apparent_temp_avg ?? item.temp_avg, '°C')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.precip_probability, '%')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.precip, ' mm')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.humidity, '%')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.dew_point_avg, '°C')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.cloud, '%')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.sunny_rate, '%')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.wind, ' m/s')}</td>
-                  <td className="px-4 py-3">{item.wind_dir_text || '—'}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.tourism_score, '')}</td>
-                  <td className="px-4 py-3">{oneDecimal(item.beach_score, '')}</td>
-                </tr>
-              ))}
+            <tbody className="tabular-nums">
+              {monthlySorted.map((item, idx) => {
+                const isSelected = idx === selectedIndex;
+                return (
+                  <tr
+                    key={item.month}
+                    onClick={() => onMonthChange?.(item.month)}
+                    className={`cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'bg-cyan-400/15 text-white'
+                        : 'border-t border-white/[0.06] text-slate-200 hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <td
+                      className={`sticky left-0 z-10 whitespace-nowrap border-r border-white/10 px-3 py-2.5 font-semibold text-white shadow-[4px_0_12px_rgba(0,0,0,.45)] sm:px-3.5 sm:py-3 ${
+                        isSelected ? 'bg-[#0b2a3c]' : 'bg-[#071022]'
+                      }`}
+                    >
+                      {MONTHS[idx]}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.temp_avg, '°C')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.temp_max, '°C')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.temp_min, '°C')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.apparent_temp_avg ?? item.temp_avg, '°C')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.precip_probability, '%')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.precip, ' mm')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.humidity, '%')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.dew_point_avg, '°C')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.cloud, '%')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.sunny_rate, '%')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.wind, ' m/s')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{item.wind_dir_text || '—'}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-medium text-teal-200 sm:px-3.5 sm:py-3">{oneDecimal(item.tourism_score, '')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 sm:px-3.5 sm:py-3">{oneDecimal(item.beach_score, '')}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 };
 
 function ChartCard({ eyebrow, title, note, children }: { eyebrow: string; title: string; note: string; children: React.ReactNode }) {
   return (
-    <section className="min-w-0 overflow-hidden rounded-[24px] border border-white/10 bg-black/20 p-4">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">{eyebrow}</div>
-          <h3 className="mt-1 break-words text-lg font-bold text-white">{title}</h3>
-        </div>
+    <section className="min-w-0 overflow-hidden rounded-[20px] border border-white/10 bg-white/[0.045] px-2.5 py-3.5 shadow-[0_18px_50px_rgba(0,0,0,.24)] backdrop-blur-2xl sm:rounded-[24px] sm:p-5">
+      <div className="mb-2.5 px-1 sm:mb-3 sm:px-0">
+        <div className="text-[10px] uppercase tracking-[0.2em] text-slate-400 sm:text-[11px]">{eyebrow}</div>
+        <h3 className="mt-0.5 break-words text-base font-bold text-white sm:text-lg">{title}</h3>
       </div>
       {children}
-      <div className="mt-3 text-xs leading-6 text-slate-400">{note}</div>
+      <p className="mt-2.5 px-1 text-[12px] leading-relaxed text-slate-400 sm:mt-3 sm:px-0">{note}</p>
     </section>
   );
 }

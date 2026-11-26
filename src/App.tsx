@@ -1,8 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { MapPin, Search, CalendarDays, ThermometerSun, CloudSun, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  MapPin,
+  Search,
+  CalendarDays,
+  ThermometerSun,
+  CloudRain,
+  CloudSun,
+  Sparkles,
+  X,
+  Map as MapIcon,
+  ArrowUp,
+} from 'lucide-react';
 import ClimateMap from './components/ClimateMap';
 import ClimateDashboard from './components/ClimateDashboard';
-import TimeSlider from './components/TimeSlider';
 
 type StationFeature = {
   type: 'Feature';
@@ -36,6 +46,18 @@ type StationListItem = StationFeature['properties'] & {
 const BASE_PATH = import.meta.env.BASE_URL;
 const MONTH_LABELS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
 
+const SECTION_LINKS = [
+  { href: '#sec-overview', label: '全年总览' },
+  { href: '#sec-tourism', label: '旅游指数' },
+  { href: '#sec-temp', label: '温度与日变化' },
+  { href: '#sec-cloud-precip', label: '云量与降水' },
+  { href: '#sec-humidity-wind', label: '湿度与风速' },
+  { href: '#sec-solar', label: '太阳能' },
+  { href: '#sec-monthly', label: '月度详情' },
+  { href: '#sec-table', label: '月度表' },
+  { href: '#climate-map', label: '站点地图' },
+];
+
 function pickLeadStation(stations: StationListItem[]) {
   const preferred = stations.find(item => item.id === 'prefecture-guangzhou')
     ?? stations.find(item => item.id === 'prefecture-shijiazhuang')
@@ -49,6 +71,7 @@ function App() {
   const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth() + 1);
   const [query, setQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetch(`${BASE_PATH}data/stations.geojson`)
@@ -110,232 +133,255 @@ function App() {
 
   const handleSearchSelect = (item: StationListItem) => {
     setSelectedStationId(item.id);
-    setQuery(item.province ? `${item.province} · ${item.city}` : item.city);
+    setQuery('');
     setIsSearchFocused(false);
   };
-
-  const heroChips = useMemo(() => {
-    if (!selectedStation) return [];
-    return [
-      selectedStation.province ? `${selectedStation.province} · ${selectedStation.city}` : selectedStation.city,
-      selectedStation.admin_level ? `${selectedStation.admin_level}口径` : '地级行政区口径',
-      `气象站 ${selectedStation.source_station_id || selectedStation.id}`,
-      selectedStation.best_time ? `最佳访问 ${selectedStation.best_time}` : '全年气候页',
-      selectedStation.overview || '中国区域气候概览',
-    ];
-  }, [selectedStation]);
 
   const quickMetrics = useMemo(() => {
     if (!selectedStation) return [];
     return [
-      { icon: ThermometerSun, label: '平均气温', value: selectedStation.avg_temp != null ? `${Number(selectedStation.avg_temp).toFixed(1)}°C` : '—' },
-      { icon: CloudSun, label: '年降水', value: selectedStation.total_precip != null ? `${Number(selectedStation.total_precip).toFixed(0)} mm` : '—' },
-      { icon: CloudSun, label: '平均云量', value: selectedStation.avg_cloud != null ? `${Number(selectedStation.avg_cloud).toFixed(1)}%` : '—' },
-      { icon: Sparkles, label: '旅游平均分', value: selectedStation.tourism_score_avg != null ? `${Number(selectedStation.tourism_score_avg).toFixed(1)} / 10` : '—' },
+      {
+        icon: ThermometerSun,
+        label: '年均气温',
+        value: selectedStation.avg_temp != null ? `${Number(selectedStation.avg_temp).toFixed(1)}°C` : '—',
+        accent: 'text-sky-300',
+      },
+      {
+        icon: CloudRain,
+        label: '年降水量',
+        value: selectedStation.total_precip != null ? `${Number(selectedStation.total_precip).toFixed(0)} mm` : '—',
+        accent: 'text-cyan-300',
+      },
+      {
+        icon: CloudSun,
+        label: '平均云量',
+        value: selectedStation.avg_cloud != null ? `${Number(selectedStation.avg_cloud).toFixed(1)}%` : '—',
+        accent: 'text-amber-200',
+      },
+      {
+        icon: Sparkles,
+        label: '旅游均分',
+        value: selectedStation.tourism_score_avg != null ? `${Number(selectedStation.tourism_score_avg).toFixed(1)} / 10` : '—',
+        accent: 'text-teal-300',
+      },
     ];
   }, [selectedStation]);
 
-  const heroTitle = selectedStation ? `${selectedStation.city} · 气候年鉴` : 'WeatherWhisper · 中国气候页';
-  const heroSubtitle = selectedStation
-    ? `${selectedStation.overview || '以月份为轴展示全年气候节律、温度带、降水峰值和最佳访问时间。'} 这里的页面采用气候年鉴式信息组织：先给结论，再给月度曲线和细节拆解。`
-    : '以气候年鉴式的信息组织方式展示中国站点的全年气候：先看概览，再看月度曲线、年度平均和最佳访问时间。';
+  const focusCitySearch = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => searchInputRef.current?.focus(), 220);
+  };
 
   return (
-    <div className="min-h-screen text-slate-100 relative overflow-x-hidden">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(56,189,248,.18),transparent_35%),radial-gradient(circle_at_85%_15%,rgba(168,85,247,.16),transparent_28%),linear-gradient(180deg,#020617_0%,#07111f_50%,#020617_100%)]" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-cyan-400/10 to-transparent blur-3xl" />
+    <div id="top" className="relative min-h-screen overflow-x-clip text-slate-100">
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_top_left,rgba(56,189,248,.14),transparent_38%),radial-gradient(circle_at_88%_12%,rgba(20,184,166,.11),transparent_32%),linear-gradient(180deg,#020617_0%,#06101f_55%,#020617_100%)]" />
 
-      <div className="relative mx-auto w-full max-w-[1600px] px-3 py-4 sm:px-4 md:px-6 lg:px-8 lg:py-6">
-        <header className="grid min-w-0 gap-5 xl:grid-cols-[1.25fr_.75fr]">
-          <section className="min-w-0 overflow-hidden rounded-[24px] border border-white/10 bg-white/6 p-4 shadow-[0_24px_80px_rgba(0,0,0,.35)] backdrop-blur-2xl sm:p-5 md:p-7">
-            <div className="flex flex-wrap items-center gap-3 text-[11px] uppercase tracking-[0.28em] text-cyan-200/80">
-              <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1">WeatherWhisper</span>
-              <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1">China climate atlas page</span>
-              <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1">339 prefecture-level / municipality / SAR entries</span>
-            </div>
+      <nav
+        aria-label="页面快捷控制栏"
+        className="sticky top-0 z-40 border-b border-white/10 bg-slate-950/90 backdrop-blur-xl"
+      >
+        <div className="mx-auto flex min-h-[50px] w-full max-w-[1440px] items-center justify-between gap-1.5 px-3 py-2 sm:gap-2 sm:px-5 lg:px-8">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+            <a
+              href="#top"
+              className="shrink-0 text-[13px] font-black tracking-tight text-white sm:text-base"
+            >
+              Weather<span className="text-cyan-300">Whisper</span>
+            </a>
+            {selectedStation ? (
+              <button
+                type="button"
+                onClick={focusCitySearch}
+                className="inline-flex min-w-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2 py-1 text-xs font-medium text-slate-200 transition hover:border-cyan-400/30 hover:bg-white/10 sm:px-2.5"
+                title="点击搜索切换城市"
+              >
+                <MapPin size={12} className="shrink-0 text-cyan-300" />
+                <span className="truncate max-w-[92px] sm:max-w-[180px]">
+                  {selectedStation.city_short_zh || selectedStation.city}
+                </span>
+              </button>
+            ) : null}
+          </div>
 
-            <div className="mt-5 grid min-w-0 gap-6 xl:grid-cols-[1.15fr_.85fr] xl:items-end">
-              <div className="min-w-0">
-                <h1 className="break-words text-3xl font-black leading-[1.08] tracking-tight text-white drop-shadow-[0_12px_30px_rgba(0,0,0,.45)] sm:text-4xl md:text-5xl">
-                  {heroTitle}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <label className="relative inline-flex items-center">
+              <CalendarDays size={13} className="pointer-events-none absolute left-2 text-cyan-300 sm:left-2.5" />
+              <select
+                aria-label="快速切换高亮月份"
+                value={selectedMonth}
+                onChange={e => setSelectedMonth(Number(e.target.value))}
+                className="h-8 appearance-none rounded-full border border-cyan-400/30 bg-cyan-400/10 pl-6 pr-5 text-xs font-medium text-cyan-100 outline-none transition hover:bg-cyan-400/15 sm:pl-7 sm:pr-6"
+              >
+                {MONTH_LABELS.map((label, idx) => (
+                  <option key={label} value={idx + 1} className="bg-slate-950 text-white">
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <span className="pointer-events-none absolute right-2 text-[10px] text-cyan-200/80">▾</span>
+            </label>
+
+            <a
+              href="#climate-map"
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2.5 text-xs font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/10 hover:text-white"
+            >
+              <MapIcon size={13} className="text-cyan-300" />
+              <span>地图</span>
+            </a>
+          </div>
+        </div>
+      </nav>
+
+      <div className="relative mx-auto w-full max-w-[1440px] px-3 pb-10 pt-3.5 sm:px-5 sm:pt-5 lg:px-8 lg:pt-6">
+        <header className="relative z-20 rounded-[22px] border border-white/10 bg-white/[0.05] p-4 shadow-[0_24px_70px_rgba(0,0,0,.35)] backdrop-blur-2xl sm:rounded-[28px] sm:p-6">
+          <div className="grid min-w-0 gap-5 lg:grid-cols-[1.2fr_.8fr] lg:items-start">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium tracking-[0.14em] text-cyan-300/90 uppercase">
+                <span>中国 339 城气候年鉴</span>
+                <span className="text-slate-600">·</span>
+                <span className="text-slate-400">1991–2020 WMO 常年值</span>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h1 className="break-words text-3xl font-black tracking-tight text-white sm:text-4xl lg:text-[42px]">
+                  {selectedStation ? selectedStation.city : '中国气候页'}
                 </h1>
-                <p className="mt-4 max-w-none text-sm leading-7 text-slate-300/90 sm:leading-8 md:text-base">
-                  {heroSubtitle}
-                </p>
-
-                <div className="mt-5 flex flex-wrap gap-2.5">
-                  {heroChips.map(chip => (
-                    <span key={chip} className="max-w-full break-words rounded-full border border-white/10 bg-white/6 px-3 py-1.5 text-xs text-slate-200/90">
-                      {chip}
-                    </span>
-                  ))}
-                </div>
-
-                <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {quickMetrics.map(item => (
-                    <div key={item.label} className="min-w-0 rounded-2xl border border-white/10 bg-black/20 p-3 shadow-inner shadow-black/10 sm:p-4">
-                      <div className="flex items-center gap-3 text-slate-300/80">
-                        <item.icon size={16} className="text-cyan-300" />
-                        <span className="text-[10px] uppercase tracking-[0.18em] sm:text-[11px] sm:tracking-[0.24em]">{item.label}</span>
-                      </div>
-                      <div className="mt-3 break-words text-base font-bold text-white sm:text-lg">{item.value}</div>
-                    </div>
-                  ))}
-                </div>
+                {selectedStation ? (
+                  <span className="text-xs font-medium text-slate-400 sm:text-sm">
+                    {selectedStation.province ? `${selectedStation.province} · ` : ''}
+                    {selectedStation.admin_level || '地级行政区'}
+                    {selectedStation.source_station_id ? ` · 站号 ${selectedStation.source_station_id}` : ''}
+                  </span>
+                ) : null}
               </div>
 
-              <div className="min-w-0 overflow-hidden rounded-[24px] border border-white/10 bg-black/20 p-4 shadow-2xl shadow-black/20 sm:p-5">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">Admin-unit switcher</div>
-                    <div className="mt-1 break-words text-base font-bold text-white sm:text-lg">选择一个行政区气候页</div>
-                  </div>
-                  <CalendarDays className="text-cyan-300" size={18} />
+              <p className="mt-2.5 text-[13.5px] leading-6 text-slate-300/95 sm:text-sm sm:leading-7">
+                {selectedStation?.overview || '以全年时间轴展示中国 339 个地级行政区、直辖市及特别行政区的温度、云量、降水、湿度、风速与旅游舒适度。'}
+              </p>
+
+              {selectedStation?.best_time ? (
+                <div className="mt-3 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200">
+                  <Sparkles size={13} className="shrink-0" />
+                  <span>最佳访问：{selectedStation.best_time}</span>
                 </div>
+              ) : null}
 
-                <div className="mt-4 block">
-                  <span className="mb-2 block text-[11px] uppercase tracking-[0.24em] text-slate-400">Search / 查找行政区</span>
-                  <div className="relative">
-                    <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/6 px-3 py-2.5">
-                      <Search size={16} className="text-slate-400" />
-                      <input
-                        value={query}
-                        onFocus={() => setIsSearchFocused(true)}
-                        onBlur={() => window.setTimeout(() => setIsSearchFocused(false), 120)}
-                        onChange={e => setQuery(e.target.value)}
-                        placeholder="输入地级行政区、省份、气象站或描述"
-                        className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"
-                      />
-                    </div>
-
-                    {showSearchSuggestions ? (
-                      <div className="absolute left-0 right-0 top-[calc(100%+.5rem)] z-40 max-h-72 overflow-auto rounded-2xl border border-white/10 bg-slate-950/95 p-2 shadow-2xl shadow-black/40 backdrop-blur-xl">
-                        {searchMatches.length ? searchMatches.map(item => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onMouseDown={e => e.preventDefault()}
-                            onClick={() => handleSearchSelect(item)}
-                            className="block w-full rounded-xl px-3 py-2.5 text-left text-sm text-slate-200 transition hover:bg-cyan-400/10 hover:text-white"
-                          >
-                            <span className="font-semibold text-white">{item.city}</span>
-                            <span className="ml-2 text-xs text-slate-400">{item.province || '其他地区'} · 气象站 {item.source_station_id || item.id}</span>
-                          </button>
-                        )) : (
-                          <div className="px-3 py-3 text-sm text-slate-400">没有匹配的行政区</div>
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-
-                <label className="mt-4 block">
-                  <span className="mb-2 block text-[11px] uppercase tracking-[0.24em] text-slate-400">Province / City selector · 省级 / 市级选择</span>
-                  <select
-                    value={selectedStationId}
-                    onChange={e => {
-                      setSelectedStationId(e.target.value);
-                      setQuery('');
-                    }}
-                    className="w-full rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-3 text-sm text-white outline-none"
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+                {quickMetrics.map(item => (
+                  <div
+                    key={item.label}
+                    className="min-w-0 rounded-2xl border border-white/[0.08] bg-slate-950/55 px-3 py-2.5 sm:px-3.5 sm:py-3"
                   >
-                    {groupedStationOptions.map(group => (
-                      <optgroup key={group.province} label={group.province}>
-                        {group.items.map(item => (
-                          <option key={item.id} value={item.id}>
-                            {item.city} ({item.source_station_id || item.id})
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </label>
-
-                <div className="mt-4 rounded-2xl border border-white/10 bg-gradient-to-br from-cyan-500/10 via-slate-900/30 to-indigo-500/10 p-4 text-sm leading-7 text-slate-300/90">
-                  <div className="font-semibold text-white">页面目标</div>
-                  <div className="mt-1">
-                    采用气候年鉴式的信息层次：先给全年概览，再拆分高低温、小时温度、云量、降水、湿度体感、风速风向与旅游指数。
+                    <div className="flex items-center gap-1.5 text-slate-400">
+                      <item.icon size={14} className={`shrink-0 ${item.accent}`} />
+                      <span className="truncate text-[11px] font-medium">{item.label}</span>
+                    </div>
+                    <div className="mt-1.5 whitespace-nowrap text-base font-bold text-white tabular-nums sm:text-lg">
+                      {item.value}
+                    </div>
                   </div>
-                </div>
+                ))}
               </div>
             </div>
-          </section>
 
-          <aside className="grid min-w-0 gap-5">
-            <section className="min-w-0 overflow-hidden rounded-[28px] border border-white/10 bg-white/6 p-4 shadow-[0_24px_80px_rgba(0,0,0,.35)] backdrop-blur-2xl sm:p-6">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">Fast facts</div>
-                  <h2 className="mt-1 break-words text-xl font-black text-white sm:text-2xl">年度气候快照</h2>
+            <div className="min-w-0 rounded-2xl border border-white/10 bg-slate-950/60 p-3.5 sm:p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-white sm:text-sm">切换城市 / 行政区</div>
+                <span className="text-[11px] text-slate-400 tabular-nums">{stations.length || 339} 个条目</span>
+              </div>
+
+              <div className="relative mt-2.5">
+                <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 transition focus-within:border-cyan-400/50 focus-within:bg-white/[0.09]">
+                  <Search size={16} className="shrink-0 text-slate-400" />
+                  <input
+                    ref={searchInputRef}
+                    value={query}
+                    onFocus={() => setIsSearchFocused(true)}
+                    onBlur={() => window.setTimeout(() => setIsSearchFocused(false), 150)}
+                    onChange={e => setQuery(e.target.value)}
+                    placeholder="搜索城市、省份、拼音或站号…"
+                    className="w-full bg-transparent text-base text-white outline-none placeholder:text-slate-500 sm:text-sm"
+                  />
+                  {query ? (
+                    <button
+                      type="button"
+                      onClick={() => setQuery('')}
+                      aria-label="清空搜索"
+                      className="rounded-full p-0.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                    >
+                      <X size={15} />
+                    </button>
+                  ) : null}
                 </div>
-                <div className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs text-emerald-200">
-                  选择即联动
-                </div>
+
+                {showSearchSuggestions ? (
+                  <div className="absolute left-0 right-0 top-[calc(100%+.4rem)] z-50 max-h-64 overflow-auto rounded-xl border border-white/15 bg-slate-950/95 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl">
+                    {searchMatches.length ? searchMatches.map(item => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onMouseDown={e => e.preventDefault()}
+                        onClick={() => handleSearchSelect(item)}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-200 transition hover:bg-cyan-400/15 hover:text-white"
+                      >
+                        <span className="truncate font-semibold text-white">{item.city}</span>
+                        <span className="shrink-0 text-xs text-slate-400">
+                          {item.province || '其他地区'} · {item.source_station_id || item.id}
+                        </span>
+                      </button>
+                    )) : (
+                      <div className="px-3 py-3 text-sm text-slate-400">没有匹配的行政区</div>
+                    )}
+                  </div>
+                ) : null}
               </div>
 
-              <div className="mt-5 grid min-w-0 gap-3 sm:grid-cols-2">
-                {selectedStation ? [
-                  ['城市', selectedStation.city],
-                  ['省份', selectedStation.province || '—'],
-                  ['行政级别', selectedStation.admin_level || '地级行政区'],
-                  ['气象站', selectedStation.source_station_id || selectedStation.id],
-                  ['最佳时段', selectedStation.best_time || '—'],
-                ].map(([k, v]) => (
-                  <div key={k} className="min-w-0 rounded-2xl border border-white/10 bg-black/20 p-3 sm:p-4">
-                    <div className="text-[11px] uppercase tracking-[0.22em] text-slate-400">{k}</div>
-                    <div className="mt-2 break-words text-sm font-semibold text-white">{v}</div>
-                  </div>
-                )) : (
-                  <div className="rounded-2xl border border-white/10 bg-black/20 p-4 text-sm text-slate-300">
-                    正在加载站点数据…
-                  </div>
-                )}
+              <div className="mt-2.5">
+                <label className="sr-only" htmlFor="station-province-select">
+                  按省份选择行政区
+                </label>
+                <select
+                  id="station-province-select"
+                  value={selectedStationId}
+                  onChange={e => {
+                    setSelectedStationId(e.target.value);
+                    setQuery('');
+                  }}
+                  className="w-full rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2.5 text-base text-white outline-none transition focus:border-cyan-400/50 sm:text-sm"
+                >
+                  {groupedStationOptions.map(group => (
+                    <optgroup key={group.province} label={group.province}>
+                      {group.items.map(item => (
+                        <option key={item.id} value={item.id}>
+                          {item.city} ({item.source_station_id || item.id})
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
               </div>
-
-              <div className="mt-5 rounded-2xl border border-white/10 bg-black/20 p-4 text-sm leading-7 text-slate-300/90">
-                <div className="font-semibold text-white">阅读方式</div>
-                <ul className="mt-2 space-y-1.5 list-disc pl-5">
-                  <li>用月份切换来查看高温、低温和降水峰值。</li>
-                  <li>从温度曲线判断季节跨度，再用降水/湿度理解体感。</li>
-                  <li>下方地图可直接切换站点，保留中国站点浏览入口。</li>
-                </ul>
-              </div>
-            </section>
-          </aside>
+            </div>
+          </div>
         </header>
 
-        <main className="mt-6 space-y-6">
-          <div className="grid gap-6 xl:grid-cols-[1.35fr_.65fr]">
-            <div className="space-y-6 min-w-0">
-              <ClimateDashboard
-                stationId={selectedStationId || selectedStation?.id || 'prefecture-guangzhou'}
-                selectedMonth={selectedMonth}
-              />
+        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:mt-4 sm:flex-wrap">
+          {SECTION_LINKS.map(link => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-cyan-400/35 hover:bg-cyan-400/10 hover:text-white"
+            >
+              {link.label}
+            </a>
+          ))}
+        </div>
 
-              <section className="rounded-[28px] border border-white/10 bg-white/6 backdrop-blur-2xl p-5 shadow-[0_24px_80px_rgba(0,0,0,.30)] min-w-0 overflow-hidden">
-                <div className="mb-4 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">Monthly explorer</div>
-                    <h2 className="mt-1 text-xl font-black text-white">月份切换</h2>
-                  </div>
-                  <div className="text-xs text-slate-400">当前高亮：{MONTH_LABELS[selectedMonth - 1]}</div>
-                </div>
-                <TimeSlider currentMonth={selectedMonth} onChange={setSelectedMonth} />
-              </section>
-            </div>
-
-            <aside className="space-y-6 min-w-0">
-              <section className="rounded-[28px] border border-white/10 bg-white/6 backdrop-blur-2xl p-5 shadow-[0_24px_80px_rgba(0,0,0,.30)] min-w-0 overflow-hidden">
-                <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">Selected station</div>
-                <div className="mt-1 break-words text-xl font-black text-white">{selectedStation ? `${selectedStation.city}` : '—'}</div>
-                <div className="mt-4 space-y-3 break-words text-sm leading-7 text-slate-300/90">
-                  <div>· 这是一页静态气候图谱，适合做“先概览、后细节”的城市气候说明。</div>
-                  <div>· 页面已覆盖温度、小时温度、云量、降水、湿度体感、风速风向和旅游指数方法。</div>
-                  <div>· 当前页面保留站点切换、月份切换、年度曲线、数据表和地图浏览四层交互。</div>
-                </div>
-              </section>
-            </aside>
-          </div>
+        <main className="mt-3.5 space-y-4 sm:mt-5 sm:space-y-6">
+          <ClimateDashboard
+            stationId={selectedStationId || selectedStation?.id || 'prefecture-guangzhou'}
+            selectedMonth={selectedMonth}
+            onMonthChange={setSelectedMonth}
+          />
 
           <ClimateMap
             onStationSelect={setSelectedStationId}
@@ -343,6 +389,19 @@ function App() {
             selectedStationId={selectedStationId}
           />
         </main>
+
+        <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-slate-500">
+          <div>
+            WeatherWhisper · 覆盖中国 339 个地级行政区 / 直辖市 / 特别行政区 · 主曲线基于 1991–2020 WMO 常年值（NOAA GSOD &amp; NASA POWER/MERRA-2）
+          </div>
+          <a
+            href="#top"
+            className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-slate-300 transition hover:bg-white/10 hover:text-white"
+          >
+            <ArrowUp size={12} />
+            <span>回到顶部</span>
+          </a>
+        </footer>
       </div>
     </div>
   );
