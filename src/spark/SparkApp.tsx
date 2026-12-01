@@ -15,7 +15,6 @@ import {
   Thermometer,
   Wind,
   X,
-  Zap,
 } from 'lucide-react';
 import { BASE_PATH, pickLeadStation, searchStations, type StationListItem } from '../shared/stations';
 import { analyze } from './analysis';
@@ -146,8 +145,23 @@ const SparkApp: React.FC<SparkAppProps> = ({
           {/* 品牌 + 主导航 */}
           <div className="flex shrink-0 items-center gap-3 sm:gap-5">
             <a href="#top" className="flex items-center gap-2 text-[#0f1a2e] no-underline">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#f6b93b] text-[#0f1a2e] shadow-sm">
-                <Zap size={17} strokeWidth={2.4} fill="currentColor" />
+              <span
+                aria-hidden="true"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#2563eb] via-[#0ea5e9] to-[#14b8a6] shadow-sm"
+              >
+                <svg viewBox="0 0 24 24" className="h-[19px] w-[19px]" fill="none">
+                  <circle cx="15.5" cy="7.5" r="3.2" fill="#fde047" />
+                  <path
+                    d="M7.2 15.8h8.6a3.1 3.1 0 0 0 .4-6.17 4.4 4.4 0 0 0-8.46-1.18A3.35 3.35 0 0 0 7.2 15.8Z"
+                    fill="#ffffff"
+                  />
+                  <path
+                    d="M5.5 18.8c2.2 0 3.2-1 5.4-1s3.2 1 5.4 1c1.1 0 1.9-.3 2.5-.7"
+                    stroke="#bae6fd"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </span>
               <span className="hidden text-[17px] font-extrabold tracking-tight sm:inline">
                 WeatherWhisper
@@ -159,7 +173,7 @@ const SparkApp: React.FC<SparkAppProps> = ({
               onClick={() => setViewMode('page')}
               className={`hidden h-[62px] items-center border-b-2 text-[14px] font-bold transition md:inline-flex ${
                 viewMode === 'page'
-                  ? 'border-[#d99b18] text-[#0f1a2e]'
+                  ? 'border-[#2563eb] text-[#0f1a2e]'
                   : 'border-transparent text-[#64748b] hover:text-[#0f1a2e]'
               }`}
             >
